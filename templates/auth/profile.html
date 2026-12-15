@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}My Profile - CampusBite{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold">Account Profile</div>
+      <div class="card-body">
+        <p><strong>Name:</strong> {{ current_user.name }}</p>
+        <p><strong>Email:</strong> {{ current_user.email }}</p>
+        <p><strong>Role:</strong> <span class="badge bg-primary text-uppercase">{{ current_user.role }}</span></p>
+        <p><strong>Wallet Balance:</strong> Rs. {{ "%.2f"|format(current_user.wallet.balance if current_user.wallet else 0.0) }}</p>
+        <a href="{{ url_for('billing.wallet') }}" class="btn btn-outline-success btn-sm">Manage Wallet</a>
+        <a href="{{ url_for('cart_orders.my_orders') }}" class="btn btn-outline-primary btn-sm">Order History</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

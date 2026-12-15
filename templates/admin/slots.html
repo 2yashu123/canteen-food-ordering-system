@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Pickup Time Slots - CampusBite{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Pickup Time Slots</h1>
+<div class="row g-4">
+  <div class="col-md-4">
+    <form method="post" class="card shadow-sm p-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h2 class="h5 mb-3">Add Time Slot</h2>
+      <div class="mb-2"><label for="label" class="form-label">Label</label><input type="text" name="label" id="label" placeholder="03:00 PM - 03:30 PM" class="form-control" required></div>
+      <div class="row g-2 mb-2">
+        <div class="col"><label for="start_time" class="form-label">Start</label><input type="text" name="start_time" id="start_time" placeholder="15:00" class="form-control" required></div>
+        <div class="col"><label for="end_time" class="form-label">End</label><input type="text" name="end_time" id="end_time" placeholder="15:30" class="form-control" required></div>
+      </div>
+      <div class="mb-3"><label for="max_capacity" class="form-label">Max Capacity</label><input type="number" name="max_capacity" id="max_capacity" value="15" min="1" class="form-control" required></div>
+      <button type="submit" class="btn btn-primary w-100">Create Slot</button>
+    </form>
+  </div>
+  <div class="col-md-8">
+    <table class="table table-sm align-middle">
+      <thead><tr><th>Label</th><th>Capacity</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for s in slots %}
+          <tr>
+            <td>{{ s.label }}</td>
+            <td>{{ s.max_capacity }}</td>
+            <td>{{ s.remaining_capacity() }}</td>
+            <td>{% if s.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Disabled</span>{% endif %}</td>
+            <td>
+              <form method="post" action="{{ url_for('admin.toggle_slot', slot_id=s.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-warning btn-sm">Toggle</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard - CampusBite{% endblock %}
+{% block content %}
+
+<!-- Admin Hero Header & Quick Actions -->
+<section class="cb-hero-banner mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 position-relative" style="z-index: 1;">
+    <div>
+      <span class="cb-hero-badge mb-2"><i class="bi bi-shield-check"></i> Canteen Operations Command Center</span>
+      <h1 class="h2 fw-bold mb-1">Admin Dashboard</h1>
+      <p class="text-white-50 mb-0">Live overview of orders, revenue, stock health, and campus menu performance.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('admin.menu_items') }}" class="btn btn-warning btn-sm rounded-pill fw-semibold px-3">
+        <i class="bi bi-plus-circle"></i> Manage Menu
+      </a>
+      <a href="{{ url_for('cart_orders.staff_dashboard') }}" class="btn btn-outline-light btn-sm rounded-pill px-3">
+        <i class="bi bi-kanban"></i> Kitchen Queue
+      </a>
+      <a href="{{ url_for('reports.dashboard') }}" class="btn btn-outline-light btn-sm rounded-pill px-3">
+        <i class="bi bi-graph-up-arrow"></i> Sales Reports
+      </a>
+      <a href="{{ url_for('admin.users') }}" class="btn btn-outline-light btn-sm rounded-pill px-3">
+        <i class="bi bi-people"></i> Users
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- KPI Stat Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm p-3 cb-kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Total Revenue</div>
+          <div class="fs-3 fw-bold text-success mt-1">Rs. {{ "%.2f"|format(stats.total_revenue) }}</div>
+          <div class="small text-muted">{{ stats.orders_today }} valid orders</div>
+        </div>
+        <div class="cb-kpi-icon bg-success-subtle text-success"><i class="bi bi-currency-rupee"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm p-3 cb-kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Live Kitchen Queue</div>
+          <div class="fs-3 fw-bold text-primary mt-1">{{ stats.live_orders }}</div>
+          <div class="small text-muted">Active Placed / Preparing / Ready</div>
+        </div>
+        <div class="cb-kpi-icon bg-primary-subtle text-primary"><i class="bi bi-fire"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm p-3 cb-kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Menu Catalog</div>
+          <div class="fs-3 fw-bold mt-1">{{ stats.menu_items }}</div>
+          <div class="small text-muted">{{ stats.available_items }} orderable &middot; {{ stats.active_coupons }} active coupons</div>
+        </div>
+        <div class="cb-kpi-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-egg-fried"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm p-3 cb-kpi-card h-100 {% if stats.low_stock_count > 0 %}border-danger{% endif %}">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-danger small fw-semibold">Low Stock (&le;{{ threshold }})</div>
+          <div class="fs-3 fw-bold text-danger mt-1">{{ stats.low_stock_count }}</div>
+          <div class="small text-muted">{{ stats.users }} users ({{ stats.students }} students, {{ stats.staff }} staff)</div>
+        </div>
+        <div class="cb-kpi-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-triangle-fill"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Visual Analytics Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-pie-chart-fill text-primary me-1"></i>Order Status Mix</h2>
+        <span class="badge bg-primary-subtle text-primary rounded-pill">{{ stats.orders_today }} valid</span>
+      </div>
+      <div class="my-auto">
+        <canvas id="adminStatusChart" style="max-height: 220px;"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart-fill text-warning me-1"></i>Dishes by Category</h2>
+        <a href="{{ url_for('admin.categories') }}" class="small text-decoration-none">Manage &rarr;</a>
+      </div>
+      <div class="my-auto">
+        <canvas id="adminCatChart" style="max-height: 220px;"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-trophy-fill text-success me-1"></i>Top Selling Dishes</h2>
+        <a href="{{ url_for('reports.dashboard') }}" class="small text-decoration-none">Full Report &rarr;</a>
+      </div>
+      {% if top_items %}
+        <ul class="list-group list-group-flush">
+          {% for name, qty in top_items %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <span class="small fw-semibold"><span class="badge bg-secondary-subtle text-body me-2">#{{ loop.index }}</span>{{ name }}</span>
+              <span class="badge bg-success-subtle text-success rounded-pill">{{ qty }} sold</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-0">No sales recorded yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Recent Orders & Low-Stock Alerts -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm cb-surface-card h-100">
+      <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-3">
+        <span class="fw-bold"><i class="bi bi-receipt-cutoff text-primary me-1"></i> Recent Orders</span>
+        <a href="{{ url_for('reports.export_csv') }}" class="btn btn-outline-success btn-sm rounded-pill">
+          <i class="bi bi-download"></i> Export CSV
+        </a>
+      </div>
+      <div class="card-body p-0">
+        {% if recent_orders %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th class="ps-3">Token</th>
+                  <th>Customer</th>
+                  <th>Status</th>
+                  <th>Amount</th>
+                  <th class="pe-3">Bill</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for o in recent_orders %}
+                  <tr>
+                    <td class="ps-3"><strong class="small">{{ o.token_number }}</strong></td>
+                    <td class="small">{{ o.user.name }}</td>
+                    <td><span class="badge status-badge-{{ o.status }} rounded-pill">{{ o.status }}</span></td>
+                    <td class="small fw-semibold">Rs. {{ "%.2f"|format(o.total_amount) }}</td>
+                    <td class="pe-3"><a href="{{ url_for('billing.invoice', order_id=o.id) }}" class="btn btn-outline-secondary btn-sm rounded-pill">View</a></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-muted p-3 mb-0">No orders placed yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm cb-surface-card h-100">
+      <div class="card-header bg-transparent fw-bold text-danger py-3">
+        <i class="bi bi-exclamation-triangle-fill"></i> Low-Stock Alerts
+      </div>
+      <div class="card-body">
+        {% if low_stock_items %}
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th>Item</th><th>Category</th><th>Stock</th><th>Action</th></tr></thead>
+              <tbody>
+                {% for item in low_stock_items %}
+                  <tr>
+                    <td class="fw-semibold small">{{ item.name }}</td>
+                    <td class="small text-muted">{{ item.category.name }}</td>
+                    <td><span class="badge bg-danger rounded-pill">{{ item.stock_qty }}</span></td>
+                    <td><a href="{{ url_for('admin.menu_items') }}" class="btn btn-outline-primary btn-sm rounded-pill">Restock</a></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-success">
+            <i class="bi bi-check-circle-fill fs-2 d-block mb-2"></i>
+            <p class="mb-0 fw-semibold">All menu items have healthy stock levels.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  new Chart(document.getElementById("adminStatusChart"), {
+    type: "doughnut",
+    data: {
+      labels: {{ statuses|tojson }},
+      datasets: [{
+        data: {{ status_counts|tojson }},
+        backgroundColor: ["#0d6efd", "#fd7e14", "#198754", "#6c757d", "#dc3545"],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: "65%",
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, padding: 12 } } }
+    }
+  });
+
+  new Chart(document.getElementById("adminCatChart"), {
+    type: "bar",
+    data: {
+      labels: {{ cat_labels|tojson }},
+      datasets: [{
+        label: "Menu Items",
+        data: {{ cat_item_counts|tojson }},
+        backgroundColor: "#ff7b00",
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+})();
+</script>
+{% endblock %}

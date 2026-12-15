@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.token_number }} - CampusBite{% endblock %}
+{% block content %}
+{% if request.args.get('placed') == '1' %}
+  <div class="alert alert-success d-flex align-items-center justify-content-between shadow-sm mb-4" id="orderSuccessBanner">
+    <div>
+      <h4 class="alert-heading mb-1"><i class="bi bi-check-circle-fill"></i> Order Placed!</h4>
+      <p class="mb-0">Your token number is <strong>{{ order.token_number }}</strong>. Show the QR code at the counter during <strong>{{ order.slot.label }}</strong>.</p>
+    </div>
+  </div>
+  <canvas id="confettiCanvas" class="position-fixed top-0 start-0 w-100 h-100 pe-none" style="z-index: 1100;"></canvas>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-md-8">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Order Token: {{ order.token_number }}</span>
+        <span class="badge status-badge-{{ order.status }} fs-6" id="orderStatusBadge">{{ order.status }}</span>
+      </div>
+      <div class="card-body">
+        <!-- Live Visual Stepper Progress Bar -->
+        {% set steps = ['Placed', 'Preparing', 'Ready', 'Collected'] %}
+        {% if order.status != 'Cancelled' %}
+          <div class="order-stepper" id="orderStepper">
+            {% for s in steps %}
+              {% set idx = loop.index0 %}
+              {% set cur_idx = steps.index(order.status) if order.status in steps else -1 %}
+              <div class="stepper-step {% if idx < cur_idx %}done{% elif idx == cur_idx %}current{% endif %}" data-step="{{ s }}">
+                <div class="stepper-circle">
+                  {% if idx < cur_idx %}<i class="bi bi-check-lg"></i>{% else %}{{ loop.index }}{% endif %}
+                </div>
+                <div class="small mt-1 fw-semibold">{{ s }}</div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="text-end small text-muted mb-3">
+            <span class="spinner-grow spinner-grow-sm text-success me-1" role="status"></span> Live status updates every 5s
+          </div>
+        {% else %}
+          <div class="alert alert-danger">This order was cancelled.</div>
+        {% endif %}
+
+        <p><strong>Pickup Slot:</strong> {{ order.slot.label }}</p>
+        <p><strong>Payment:</strong> {{ order.payment.method|upper }} (<span id="orderPayStatus">{{ order.payment.status }}</span>)</p>
+        {% if order.notes %}<p><strong>Notes:</strong> {{ order.notes }}</p>{% endif %}
+
+        <table class="table table-sm mt-3">
+          <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+          <tbody>
+            {% for oi in order.items %}
+              <tr>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <img src="{{ url_for('static', filename='img/' + oi.menu_item.image_filename) }}" alt="{{ oi.menu_item.name }}" class="thumb-img"
+                         onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                    <span class="thumb-fallback d-none">{{ oi.menu_item.emoji }}</span>
+                    <span>{{ oi.menu_item.name }}</span>
+                  </div>
+                </td>
+                <td>{{ oi.quantity }}</td>
+                <td>Rs. {{ "%.2f"|format(oi.unit_price) }}</td>
+                <td>Rs. {{ "%.2f"|format(oi.line_total) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <a href="{{ url_for('billing.invoice', order_id=order.id) }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-receipt"></i> View Printable Bill
+          </a>
+          {% if order.can_cancel and (order.user_id == current_user.id or current_user.has_role('admin')) %}
+            <button type="button" class="btn btn-outline-danger btn-sm" id="openCancelModalBtn" data-bs-toggle="modal" data-bs-target="#cancelOrderModal">
+              Cancel Order
+            </button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Star Rating Widget (Visible when Collected) -->
+    <div class="card shadow-sm mt-4 {% if order.status != 'Collected' %}d-none{% endif %}" id="feedbackCard">
+      <div class="card-header fw-bold">Rate Your Meal</div>
+      <div class="card-body">
+        {% if order.feedback %}
+          <p class="mb-1">
+            <strong>Rating:</strong>
+            {% for i in range(1, 6) %}
+              <i class="bi {% if i <= order.feedback.rating %}bi-star-fill text-warning{% else %}bi-star text-muted{% endif %}"></i>
+            {% endfor %}
+            ({{ order.feedback.rating }}/5)
+          </p>
+          <p class="mb-0 text-muted">{{ order.feedback.comment }}</p>
+        {% elif order.user_id == current_user.id %}
+          <form method="post" action="{{ url_for('cart_orders.submit_feedback', order_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="rating" id="ratingValue" value="5">
+            <div class="mb-2">
+              <label class="form-label d-block">Click a star to rate:</label>
+              <div class="star-rating-widget" id="starWidget">
+                {% for i in range(1, 6) %}
+                  <button type="button" class="star-btn active" data-val="{{ i }}" aria-label="{{ i }} stars">
+                    <i class="bi bi-star-fill"></i>
+                  </button>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="comment" class="form-label">Comment</label>
+              <textarea name="comment" id="comment" rows="2" class="form-control" placeholder="How was the food and pickup experience?"></textarea>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm">Submit Feedback</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card shadow-sm text-center p-3">
+      <h5 class="card-title">Pickup QR Token</h5>
+      <img src="{{ url_for('billing.order_qr', order_id=order.id) }}" alt="Order QR Code" class="img-fluid mx-auto" style="max-width: 200px;">
+      <p class="small text-muted mt-2 mb-0">Show this QR code at the canteen counter during {{ order.slot.label }}.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Cancel Confirmation Modal -->
+<div class="modal fade" id="cancelOrderModal" tabindex="-1" data-enter-confirm="true" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-danger">Cancel Order?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body small">
+        Are you sure you want to cancel order <strong>{{ order.token_number }}</strong>? Wallet payments will be refunded automatically.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Keep Order</button>
+        <form method="post" action="{{ url_for('cart_orders.cancel_order', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-danger btn-sm" data-confirm-btn>Yes, Cancel</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // 1. Confetti animation on newly placed order
+  const confettiCanvas = document.getElementById("confettiCanvas");
+  if (confettiCanvas) {
+    const ctx = confettiCanvas.getContext("2d");
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+    const colors = ["#ffc107", "#198754", "#0d6efd", "#fd7e14", "#dc3545"];
+    const pieces = Array.from({ length: 90 }, () => ({
+      x: Math.random() * confettiCanvas.width,
+      y: Math.random() * -confettiCanvas.height,
+      w: 8, h: 12,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      vy: 3 + Math.random() * 4,
+      vx: (Math.random() - 0.5) * 2,
+    }));
+    let frames = 0;
+    function drawConfetti() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      pieces.forEach((p) => {
+        p.y += p.vy;
+        p.x += p.vx;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+      });
+      frames++;
+      if (frames < 140) requestAnimationFrame(drawConfetti);
+      else confettiCanvas.remove();
+    }
+    drawConfetti();
+  }
+
+  // 2. Interactive Star Rating Widget
+  const starWidget = document.getElementById("starWidget");
+  if (starWidget) {
+    const btns = starWidget.querySelectorAll(".star-btn");
+    const ratingInput = document.getElementById("ratingValue");
+    function paintStars(val, cls = "active") {
+      btns.forEach((b) => {
+        b.classList.remove("active", "hover");
+        if (parseInt(b.dataset.val, 10) <= val) b.classList.add(cls);
+      });
+    }
+    btns.forEach((b) => {
+      b.addEventListener("mouseenter", () => paintStars(parseInt(b.dataset.val, 10), "hover"));
+      b.addEventListener("mouseleave", () => paintStars(parseInt(ratingInput.value, 10), "active"));
+      b.addEventListener("click", () => {
+        ratingInput.value = b.dataset.val;
+        paintStars(parseInt(b.dataset.val, 10), "active");
+      });
+    });
+  }
+
+  // 3. 5-second Polling for Live Order Status
+  let lastStatus = "{{ order.status }}";
+  const stepsOrder = ["Placed", "Preparing", "Ready", "Collected"];
+  if (lastStatus !== "Collected" && lastStatus !== "Cancelled") {
+    setInterval(async function () {
+      try {
+        const data = await window.apiFetch("/api/orders/{{ order.id }}/status");
+        if (data.status !== lastStatus) {
+          lastStatus = data.status;
+          const badge = document.getElementById("orderStatusBadge");
+          badge.textContent = data.status;
+          badge.className = `badge status-badge-${data.status} fs-6`;
+          document.getElementById("orderPayStatus").textContent = data.payment_status;
+
+          // Update stepper UI
+          const curIdx = stepsOrder.indexOf(data.status);
+          document.querySelectorAll("#orderStepper .stepper-step").forEach((el, idx) => {
+            el.classList.remove("done", "current");
+            const circle = el.querySelector(".stepper-circle");
+            if (idx < curIdx) {
+              el.classList.add("done");
+              circle.innerHTML = '<i class="bi bi-check-lg"></i>';
+            } else if (idx === curIdx) {
+              el.classList.add("current");
+              circle.textContent = idx + 1;
+            } else {
+              circle.textContent = idx + 1;
+            }
+          });
+
+          // Hide cancel button if no longer Placed
+          const cancelBtn = document.getElementById("openCancelModalBtn");
+          if (cancelBtn && !data.can_cancel) cancelBtn.classList.add("d-none");
+
+          // Reveal feedback card when Collected
+          if (data.status === "Collected") {
+            const fbCard = document.getElementById("feedbackCard");
+            if (fbCard) fbCard.classList.remove("d-none");
+          }
+
+          // Update notification bell badge + show toast
+          const notifBadge = document.getElementById("navNotifBadge");
+          if (notifBadge && data.unread_notifications > 0) {
+            notifBadge.textContent = data.unread_notifications;
+            notifBadge.classList.remove("d-none");
+          }
+          window.showToast(`Your order ${data.token_number} is ${data.status}`, "info");
+        }
+      } catch (_) {}
+    }, 5000);
+  }
+})();
+</script>
+{% endblock %}

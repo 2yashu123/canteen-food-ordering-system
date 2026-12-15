@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Your Cart - CampusBite{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Shopping Cart</h1>
+<div id="cartPageContent">
+  {% if cart_items %}
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Unit Price</th>
+            <th style="width: 170px;">Quantity</th>
+            <th>Line Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="cartTableBody">
+          {% for entry in cart_items %}
+            <tr data-item-id="{{ entry.item.id }}">
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <img src="{{ url_for('static', filename='img/' + entry.item.image_filename) }}" alt="{{ entry.item.name }}" class="thumb-img"
+                       onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                  <span class="thumb-fallback d-none">{{ entry.item.emoji }}</span>
+                  <strong>{{ entry.item.name }}</strong>
+                </div>
+              </td>
+              <td>Rs. {{ "%.2f"|format(entry.item.price) }}</td>
+              <td>
+                <div class="input-group input-group-sm" style="width: 120px;">
+                  <button type="button" class="btn btn-outline-secondary" onclick="window.updateCartQtyAjax({{ entry.item.id }}, {{ entry.qty - 1 }})">-</button>
+                  <input type="text" class="form-control text-center" value="{{ entry.qty }}" readonly>
+                  <button type="button" class="btn btn-outline-secondary" onclick="window.updateCartQtyAjax({{ entry.item.id }}, {{ entry.qty + 1 }})">+</button>
+                </div>
+              </td>
+              <td>Rs. {{ "%.2f"|format(entry.line_total) }}</td>
+              <td>
+                <button type="button" class="btn btn-outline-danger btn-sm" onclick="window.removeCartItemAjax({{ entry.item.id }})" aria-label="Remove">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row justify-content-end mt-3">
+      <div class="col-md-4">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between"><span>Subtotal:</span><span id="cartSubtotal">Rs. {{ "%.2f"|format(subtotal) }}</span></div>
+            <div class="d-flex justify-content-between"><span>Est. Tax (5%):</span><span id="cartTax">Rs. {{ "%.2f"|format(est_tax) }}</span></div>
+            <hr>
+            <div class="d-flex justify-content-between fw-bold fs-5"><span>Est. Total:</span><span id="cartTotal">Rs. {{ "%.2f"|format(est_total) }}</span></div>
+            <a href="{{ url_for('cart_orders.checkout') }}" class="btn btn-success w-100 mt-3">Proceed to Checkout</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-cart-x fs-1 d-block mb-2"></i>
+      <p class="lead">Your cart is empty &mdash; browse the menu!</p>
+      <a href="{{ url_for('menu.index') }}" class="btn btn-warning fw-semibold">Browse Menu</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.onCartMutated = function (data) {
+  const wrap = document.getElementById("cartPageContent");
+  if (!wrap) return;
+  if (!data.items.length) {
+    wrap.innerHTML = `
+      <div class="text-center py-5 text-muted">
+        <i class="bi bi-cart-x fs-1 d-block mb-2"></i>
+        <p class="lead">Your cart is empty &mdash; browse the menu!</p>
+        <a href="/menu" class="btn btn-warning fw-semibold">Browse Menu</a>
+      </div>`;
+    return;
+  }
+  const tbody = document.getElementById("cartTableBody");
+  if (tbody) {
+    tbody.innerHTML = data.items.map((e) => `
+      <tr>
+        <td>
+          <div class="d-flex align-items-center gap-2">
+            <img src="${escapeHtml(e.image_url)}" alt="${escapeHtml(e.name)}" class="thumb-img"
+                 onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+            <span class="thumb-fallback d-none">${escapeHtml(e.emoji || '🍽️')}</span>
+            <strong>${escapeHtml(e.name)}</strong>
+          </div>
+        </td>
+        <td>Rs. ${e.price.toFixed(2)}</td>
+        <td>
+          <div class="input-group input-group-sm" style="width: 120px;">
+            <button type="button" class="btn btn-outline-secondary" onclick="window.updateCartQtyAjax(${e.id}, ${e.qty - 1})">-</button>
+            <input type="text" class="form-control text-center" value="${e.qty}" readonly>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.updateCartQtyAjax(${e.id}, ${e.qty + 1})">+</button>
+          </div>
+        </td>
+        <td>Rs. ${e.line_total.toFixed(2)}</td>
+        <td>
+          <button type="button" class="btn btn-outline-danger btn-sm" onclick="window.removeCartItemAjax(${e.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join("");
+  }
+  document.getElementById("cartSubtotal").textContent = `Rs. ${data.subtotal.toFixed(2)}`;
+  document.getElementById("cartTax").textContent = `Rs. ${data.tax.toFixed(2)}`;
+  document.getElementById("cartTotal").textContent = `Rs. ${data.total.toFixed(2)}`;
+};
+</script>
+{% endblock %}

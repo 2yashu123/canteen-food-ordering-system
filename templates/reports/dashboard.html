@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Sales Reports - CampusBite{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-graph-up-arrow text-success me-2"></i>Sales &amp; Analytics Reports</h1>
+    <p class="text-muted small mb-0">Interactive revenue trends, category performance, and pickup demand.</p>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <select id="dateRangeSelect" class="form-select form-select-sm rounded-pill" style="width: 170px;" aria-label="Date range">
+      <option value="all" selected>All Time</option>
+      <option value="1">Last 24 Hours</option>
+      <option value="7">Last 7 Days</option>
+      <option value="30">Last 30 Days</option>
+    </select>
+    <a href="{{ url_for('reports.export_csv') }}" class="btn btn-success btn-sm rounded-pill px-3">
+      <i class="bi bi-download"></i> Export CSV
+    </a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm cb-kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Total Revenue</div>
+          <div class="fs-3 fw-bold text-success mt-1">Rs. <span id="statRevenue" data-countup="{{ total_revenue }}">{{ "%.2f"|format(total_revenue) }}</span></div>
+        </div>
+        <div class="cb-kpi-icon bg-success-subtle text-success"><i class="bi bi-cash-stack"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm cb-kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Valid Orders</div>
+          <div class="fs-3 fw-bold text-primary mt-1" id="statOrders" data-countup="{{ total_orders }}">{{ total_orders }}</div>
+        </div>
+        <div class="cb-kpi-icon bg-primary-subtle text-primary"><i class="bi bi-bag-check-fill"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm cb-kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold">Avg Order Value</div>
+          <div class="fs-3 fw-bold text-info mt-1">Rs. <span id="statAvgOrder">{{ "%.2f"|format(avg_order_value) }}</span></div>
+        </div>
+        <div class="cb-kpi-icon bg-info-subtle text-info"><i class="bi bi-calculator"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card shadow-sm cb-kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="min-w-0">
+          <div class="text-muted small fw-semibold">Top Ordered Item</div>
+          <div class="fs-5 fw-bold text-warning-emphasis text-truncate mt-2" id="statTopItem">{{ top_item_name }}</div>
+        </div>
+        <div class="cb-kpi-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-trophy-fill"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Daily Sales Revenue (Rs.)</h2>
+      <canvas id="dailySalesChart"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Peak Pickup Hours</h2>
+      <canvas id="peakHoursChart"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Most Ordered Items</h2>
+      <canvas id="topItemsChart" style="max-height: 260px;"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm cb-surface-card p-3 h-100">
+      <div class="row g-3 h-100">
+        <div class="col-6 d-flex flex-column">
+          <h2 class="h6 fw-bold mb-2">Category Revenue</h2>
+          <canvas id="categorySalesChart"></canvas>
+        </div>
+        <div class="col-6 d-flex flex-column">
+          <h2 class="h6 fw-bold mb-2">Payment Split</h2>
+          <canvas id="paymentSplitChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  function animateCount(el, target, isFloat = false) {
+    const start = 0;
+    const duration = 600;
+    const startTime = performance.now();
+    function step(now) {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const val = start + (target - start) * progress;
+      el.textContent = isFloat ? val.toFixed(2) : Math.round(val);
+      if (progress < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  animateCount(document.getElementById("statRevenue"), {{ total_revenue }}, true);
+  animateCount(document.getElementById("statOrders"), {{ total_orders }}, false);
+  animateCount(document.getElementById("statAvgOrder"), {{ avg_order_value }}, true);
+
+  const chartOpts = {
+    responsive: true,
+    animation: { duration: 600 },
+    plugins: { tooltip: { enabled: true } }
+  };
+
+  const dailyChart = new Chart(document.getElementById("dailySalesChart"), {
+    type: "line",
+    data: {
+      labels: {{ daily_labels|tojson }},
+      datasets: [{ label: "Revenue (Rs.)", data: {{ daily_revenue|tojson }}, borderColor: "#198754", tension: 0.3, fill: true, backgroundColor: "rgba(25,135,84,0.12)" }]
+    },
+    options: chartOpts
+  });
+
+  const peakChart = new Chart(document.getElementById("peakHoursChart"), {
+    type: "bar",
+    data: {
+      labels: {{ slot_labels|tojson }},
+      datasets: [{ label: "Orders", data: {{ slot_counts|tojson }}, backgroundColor: "#0d6efd", borderRadius: 6 }]
+    },
+    options: chartOpts
+  });
+
+  const topChart = new Chart(document.getElementById("topItemsChart"), {
+    type: "bar",
+    data: {
+      labels: {{ top_item_names|tojson }},
+      datasets: [{ label: "Qty Sold", data: {{ top_item_qtys|tojson }}, backgroundColor: "#fd7e14", borderRadius: 6 }]
+    },
+    options: chartOpts
+  });
+
+  const categoryChart = new Chart(document.getElementById("categorySalesChart"), {
+    type: "doughnut",
+    data: {
+      labels: {{ category_labels|tojson }},
+      datasets: [{ data: {{ category_revenue|tojson }}, backgroundColor: ["#ff6b00", "#198754", "#0d6efd", "#ffc107", "#6f42c1"], borderWidth: 0 }]
+    },
+    options: { responsive: true, cutout: "60%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } } }
+  });
+
+  const paymentChart = new Chart(document.getElementById("paymentSplitChart"), {
+    type: "doughnut",
+    data: {
+      labels: {{ payment_labels|tojson }},
+      datasets: [{ data: {{ payment_counts|tojson }}, backgroundColor: ["#20c997", "#6c757d", "#0dcaf0"], borderWidth: 0 }]
+    },
+    options: { responsive: true, cutout: "60%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } } }
+  });
+
+  document.getElementById("dateRangeSelect").addEventListener("change", async function () {
+    try {
+      const data = await window.apiFetch(`/reports/api/data?days=${this.value}`);
+      animateCount(document.getElementById("statRevenue"), data.total_revenue, true);
+      animateCount(document.getElementById("statOrders"), data.total_orders, false);
+      animateCount(document.getElementById("statAvgOrder"), data.avg_order_value || 0, true);
+      document.getElementById("statTopItem").textContent = data.top_item_name;
+
+      dailyChart.data.labels = data.daily_labels;
+      dailyChart.data.datasets[0].data = data.daily_revenue;
+      dailyChart.update();
+
+      peakChart.data.labels = data.slot_labels;
+      peakChart.data.datasets[0].data = data.slot_counts;
+      peakChart.update();
+
+      topChart.data.labels = data.top_item_names;
+      topChart.data.datasets[0].data = data.top_item_qtys;
+      topChart.update();
+
+      categoryChart.data.labels = data.category_labels || [];
+      categoryChart.data.datasets[0].data = data.category_revenue || [];
+      categoryChart.update();
+
+      paymentChart.data.labels = data.payment_labels || [];
+      paymentChart.data.datasets[0].data = data.payment_counts || [];
+      paymentChart.update();
+    } catch (err) {
+      window.showToast(err.message, "danger");
+    }
+  });
+})();
+</script>
+{% endblock %}

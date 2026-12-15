@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Flask / Database
+instance/
+*.db
+*.sqlite
+*.sqlite3
+.env
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Logs & IDE
+*.log
+*.tmp
+~$*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

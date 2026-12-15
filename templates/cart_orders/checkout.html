@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block title %}Checkout - CampusBite{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Checkout &amp; Pickup Slot</h1>
+<div class="row g-4">
+  <div class="col-md-7">
+    <form method="post" action="{{ url_for('cart_orders.checkout') }}" class="card shadow-sm p-4" id="checkoutForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="slot_id" id="selectedSlotId" value="">
+
+      <!-- Clickable Pickup Time Slot Pills -->
+      <div class="mb-4">
+        <label class="form-label fw-semibold d-block">Select Pickup Time Slot</label>
+        <div class="row g-2" id="slotPills">
+          {% for s in slots %}
+          <div class="col-sm-6">
+            <div
+              class="slot-pill d-flex justify-content-between align-items-center {% if s.is_full %}disabled{% endif %}"
+              data-slot-id="{{ s.id }}" data-full="{{ '1' if s.is_full else '0' }}"
+              tabindex="{% if not s.is_full %}0{% else %}-1{% endif %}">
+              <span class="small fw-semibold">{{ s.label }}</span>
+              {% if s.is_full %}
+              <span class="badge bg-danger">Full</span>
+              {% else %}
+              <span class="badge bg-success-subtle text-success-emphasis">{{ s.remaining_capacity() }} left</span>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="form-text text-danger d-none" id="slotError">Please select an available pickup time slot.</div>
+      </div>
+
+      <!-- Inline Coupon Validation -->
+      <div class="mb-4">
+        <label for="coupon_code" class="form-label fw-semibold">Coupon Code (Optional)</label>
+        <div class="input-group">
+          <input type="text" name="coupon_code" id="coupon_code" class="form-control text-uppercase"
+            placeholder="e.g. CAMPUS10, FLAT20, STUDENT15">
+          <button type="button" class="btn btn-outline-primary" id="applyCouponBtn">Apply</button>
+        </div>
+        <div id="couponFeedback" class="small mt-1"></div>
+      </div>
+
+      <!-- Payment Method + Wallet Balance & Top-up -->
+      <div class="mb-4">
+        <label class="form-label fw-semibold">Payment Method</label>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="payment_method" id="payCounter" value="counter" checked>
+          <label class="form-check-label" for="payCounter">Pay at Counter (Cash / UPI on pickup)</label>
+        </div>
+        <div class="form-check d-flex align-items-center gap-2 flex-wrap">
+          <div>
+            <input class="form-check-input" type="radio" name="payment_method" id="payWallet" value="wallet">
+            <label class="form-check-label" for="payWallet">
+              Campus Wallet (Balance: <strong id="checkoutWalletBal">Rs. {{ "%.2f"|format(current_user.wallet.balance if
+                current_user.wallet else 0.0) }}</strong>)
+            </label>
+          </div>
+          <button type="button" class="btn btn-outline-success btn-sm py-0" data-bs-toggle="modal"
+            data-bs-target="#walletTopupModal">
+            <i class="bi bi-plus-circle"></i> Top up
+          </button>
+        </div>
+        <div id="walletWarning" class="alert alert-warning py-2 px-3 small mt-2 d-none">
+          <i class="bi bi-exclamation-triangle-fill"></i> Insufficient wallet balance for this order. Click <strong>Top
+            up</strong> or choose Pay at Counter.
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label for="notes" class="form-label">Special Instructions (Optional)</label>
+        <textarea name="notes" id="notes" rows="2" class="form-control"
+          placeholder="e.g. Less spicy, pack separately"></textarea>
+      </div>
+
+      <button type="button" class="btn btn-success btn-lg w-100" id="reviewOrderBtn">Review &amp; Place Order</button>
+    </form>
+  </div>
+
+  <!-- Live Order Summary -->
+  <div class="col-md-5">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold">Order Summary</div>
+      <ul class="list-group list-group-flush">
+        {% for entry in cart_items %}
+        <li class="list-group-item d-flex justify-content-between">
+          <span>{{ entry.qty }} x {{ entry.item.name }}</span>
+          <span>Rs. {{ "%.2f"|format(entry.line_total) }}</span>
+        </li>
+        {% endfor %}
+        <li class="list-group-item d-flex justify-content-between">
+          <span>Subtotal</span><strong id="sumSubtotal">Rs. {{ "%.2f"|format(subtotal) }}</strong>
+        </li>
+        <li class="list-group-item d-flex justify-content-between text-success d-none" id="sumDiscountRow">
+          <span>Coupon Discount</span><strong id="sumDiscount">- Rs. 0.00</strong>
+        </li>
+        <li class="list-group-item d-flex justify-content-between text-muted">
+          <span>Tax ({{ (tax_rate * 100)|int }}%)</span><span id="sumTax">Rs. {{ "%.2f"|format(subtotal * tax_rate)
+            }}</span>
+        </li>
+        <li class="list-group-item d-flex justify-content-between fs-5 fw-bold">
+          <span>Grand Total</span><span id="sumTotal">Rs. {{ "%.2f"|format(subtotal + (subtotal * tax_rate)) }}</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Order Modal -->
+<div class="modal fade" id="confirmOrderModal" tabindex="-1" data-enter-confirm="true" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Confirm Your Order</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1"><strong>Pickup Slot:</strong> <span id="confSlotLabel"></span></p>
+        <p class="mb-1"><strong>Payment:</strong> <span id="confPayMethod"></span></p>
+        <p class="mb-0"><strong>Total Payable:</strong> <span id="confTotal" class="fw-bold text-success"></span></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button>
+        <button type="button" class="btn btn-success fw-semibold" id="finalPlaceOrderBtn" data-confirm-btn>Confirm &amp;
+          Place Order</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Wallet Top-up Modal -->
+<div class="modal fade" id="walletTopupModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Top Up Wallet</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <label for="modalTopupAmount" class="form-label">Amount (Rs.)</label>
+        <input type="number" id="modalTopupAmount" class="form-control" min="1" max="5000" value="200">
+        <div class="d-flex gap-1 mt-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm flex-fill"
+            onclick="document.getElementById('modalTopupAmount').value=100">+100</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm flex-fill"
+            onclick="document.getElementById('modalTopupAmount').value=200">+200</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm flex-fill"
+            onclick="document.getElementById('modalTopupAmount').value=500">+500</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-success w-100" id="confirmTopupBtn">Add Money (Simulated)</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    let currentTotal = {{ (subtotal + (subtotal * tax_rate)) | round(2)
+  }};
+  let walletBalance = {{ (current_user.wallet.balance if current_user.wallet else 0.0)| round(2) }};
+  let selectedSlotLabel = "";
+
+  // Slot pill selection
+  document.querySelectorAll("#slotPills .slot-pill").forEach((pill) => {
+    pill.addEventListener("click", function () {
+      if (this.dataset.full === "1") return;
+      document.querySelectorAll("#slotPills .slot-pill").forEach((p) => p.classList.remove("active"));
+      this.classList.add("active");
+      document.getElementById("selectedSlotId").value = this.dataset.slotId;
+      selectedSlotLabel = this.querySelector("span").textContent;
+      document.getElementById("slotError").classList.add("d-none");
+    });
+  });
+
+  // Wallet sufficiency check
+  function checkWalletWarning() {
+    const isWallet = document.getElementById("payWallet").checked;
+    const warn = document.getElementById("walletWarning");
+    warn.classList.toggle("d-none", !(isWallet && walletBalance < currentTotal));
+  }
+  document.getElementById("payWallet").addEventListener("change", checkWalletWarning);
+  document.getElementById("payCounter").addEventListener("change", checkWalletWarning);
+
+  // Live Coupon Validation
+  document.getElementById("applyCouponBtn").addEventListener("click", async function () {
+    const btn = this;
+    const code = document.getElementById("coupon_code").value.trim();
+    const fb = document.getElementById("couponFeedback");
+    window.setBtnLoading(btn, true);
+    try {
+      const res = await fetch("/api/coupon/validate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
+        },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        fb.innerHTML = `<span class="text-danger"><i class="bi bi-x-circle-fill"></i> ${escapeHtml(data.message || "Invalid coupon")}</span>`;
+      } else {
+        fb.innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill"></i> ${escapeHtml(data.message)}</span>`;
+        document.getElementById("sumDiscountRow").classList.remove("d-none");
+        document.getElementById("sumDiscount").textContent = `- Rs. ${data.discount.toFixed(2)}`;
+        document.getElementById("sumTax").textContent = `Rs. ${data.tax.toFixed(2)}`;
+        document.getElementById("sumTotal").textContent = `Rs. ${data.total.toFixed(2)}`;
+        currentTotal = data.total;
+        checkWalletWarning();
+      }
+    } catch (err) {
+      fb.innerHTML = `<span class="text-danger">${escapeHtml(err.message)}</span>`;
+    } finally {
+      window.setBtnLoading(btn, false);
+    }
+  });
+
+  // Wallet Top-up Modal
+  document.getElementById("confirmTopupBtn").addEventListener("click", async function () {
+    const btn = this;
+    const amount = parseFloat(document.getElementById("modalTopupAmount").value);
+    window.setBtnLoading(btn, true);
+    try {
+      const data = await window.apiFetch("/billing/api/wallet/topup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount }),
+      });
+      walletBalance = data.balance;
+      document.getElementById("checkoutWalletBal").textContent = `Rs. ${walletBalance.toFixed(2)}`;
+      const navBadge = document.getElementById("navWalletBadge");
+      if (navBadge) navBadge.textContent = `Rs. ${Math.round(walletBalance)}`;
+      checkWalletWarning();
+      bootstrap.Modal.getInstance(document.getElementById("walletTopupModal")).hide();
+      window.showToast(data.message, "success");
+    } catch (err) {
+      window.showToast(err.message, "danger");
+    } finally {
+      window.setBtnLoading(btn, false);
+    }
+  });
+
+  // Confirmation Modal before submitting order
+  document.getElementById("reviewOrderBtn").addEventListener("click", function () {
+    const slotId = document.getElementById("selectedSlotId").value;
+    if (!slotId) {
+      document.getElementById("slotError").classList.remove("d-none");
+      window.showToast("Please select a pickup time slot.", "warning");
+      return;
+    }
+    if (document.getElementById("payWallet").checked && walletBalance < currentTotal) {
+      window.showToast("Insufficient wallet balance. Please top up or pay at counter.", "warning");
+      return;
+    }
+    document.getElementById("confSlotLabel").textContent = selectedSlotLabel;
+    document.getElementById("confPayMethod").textContent = document.getElementById("payWallet").checked
+      ? "Campus Wallet"
+      : "Pay at Counter";
+    document.getElementById("confTotal").textContent = `Rs. ${currentTotal.toFixed(2)}`;
+    new bootstrap.Modal(document.getElementById("confirmOrderModal")).show();
+  });
+
+  document.getElementById("finalPlaceOrderBtn").addEventListener("click", function () {
+    window.setBtnLoading(this, true);
+    document.getElementById("checkoutForm").submit();
+  });
+}) ();
+</script>
+{% endblock %}

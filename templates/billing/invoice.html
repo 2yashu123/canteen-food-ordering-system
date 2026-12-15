@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ order.token_number }} - CampusBite{% endblock %}
+{% block content %}
+<div class="card shadow-sm p-4 mx-auto" style="max-width: 720px;">
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h2 class="h4 mb-1">CampusBite Canteen Invoice</h2>
+      <p class="text-muted small mb-0">Token: <strong>{{ order.token_number }}</strong> &middot; {{ order.created_at.strftime("%d %b %Y, %H:%M") }}</p>
+    </div>
+    <img src="{{ url_for('billing.order_qr', order_id=order.id) }}" alt="QR" style="width: 84px; height: 84px;">
+  </div>
+
+  <hr>
+  <div class="row mb-3 small">
+    <div class="col-sm-6">
+      <strong>Customer:</strong> {{ order.user.name }}<br>
+      <strong>Email:</strong> {{ order.user.email }}
+    </div>
+    <div class="col-sm-6 text-sm-end">
+      <strong>Pickup Slot:</strong> {{ order.slot.label }}<br>
+      <strong>Payment:</strong> {{ order.payment.method|upper }} ({{ order.payment.status }})
+    </div>
+  </div>
+
+  <table class="table table-bordered table-sm">
+    <thead><tr><th>Item</th><th class="text-center">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Amount</th></tr></thead>
+    <tbody>
+      {% for oi in order.items %}
+        <tr>
+          <td>{{ oi.menu_item.name }}</td>
+          <td class="text-center">{{ oi.quantity }}</td>
+          <td class="text-end">Rs. {{ "%.2f"|format(oi.unit_price) }}</td>
+          <td class="text-end">Rs. {{ "%.2f"|format(oi.line_total) }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th colspan="3" class="text-end">Subtotal</th><td class="text-end">Rs. {{ "%.2f"|format(order.subtotal) }}</td></tr>
+      {% if order.discount_amount > 0 %}
+        <tr class="text-success"><th colspan="3" class="text-end">Discount</th><td class="text-end">- Rs. {{ "%.2f"|format(order.discount_amount) }}</td></tr>
+      {% endif %}
+      <tr><th colspan="3" class="text-end">Tax (5% GST)</th><td class="text-end">Rs. {{ "%.2f"|format(order.tax_amount) }}</td></tr>
+      <tr class="table-light"><th colspan="3" class="text-end">Grand Total</th><th class="text-end">Rs. {{ "%.2f"|format(order.total_amount) }}</th></tr>
+    </tfoot>
+  </table>
+
+  <div class="d-flex justify-content-between mt-3 no-print">
+    <button onclick="window.print()" class="btn btn-primary"><i class="bi bi-printer"></i> Print Bill</button>
+    {% if current_user.has_role('staff', 'admin') and order.payment.status == 'Pending' %}
+      <form method="post" action="{{ url_for('billing.mark_paid', order_id=order.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-success">Mark Counter Payment Paid</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

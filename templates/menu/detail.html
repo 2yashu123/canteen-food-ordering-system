@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} - CampusBite{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-md-5">
+    <img src="{{ url_for('static', filename='img/' + item.image_filename) }}"
+         class="img-fluid rounded shadow-sm menu-img"
+         style="height: 300px;"
+         alt="{{ item.name }}"
+         onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+    <div class="menu-img-fallback rounded shadow-sm d-none" style="height: 300px;" aria-hidden="true">{{ item.emoji }}</div>
+  </div>
+  <div class="col-md-7">
+    <span class="badge bg-secondary mb-2">{{ item.category.name }} &middot; {{ item.item_type|capitalize }}</span>
+    <h1 class="h2">{{ item.name }}</h1>
+    <p class="lead text-muted">{{ item.description }}</p>
+    <p class="fs-3 fw-bold text-primary">Rs. {{ "%.2f"|format(item.price) }}</p>
+    <p>
+      Status:
+      {% if item.is_orderable %}
+        <span class="badge bg-success">Available ({{ item.stock_qty }} in stock)</span>
+      {% else %}
+        <span class="badge bg-danger">Unavailable / Sold Out</span>
+      {% endif %}
+    </p>
+    {% if current_user.is_authenticated and item.is_orderable %}
+      <form method="post" action="{{ url_for('cart_orders.add_to_cart', item_id=item.id) }}" class="d-flex gap-2 align-items-center">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="qty" class="form-label mb-0">Qty:</label>
+        <input type="number" id="qty" name="quantity" value="1" min="1" max="{{ item.stock_qty }}" class="form-control" style="width: 90px;">
+        <button type="submit" class="btn btn-warning fw-semibold">Add to Cart</button>
+      </form>
+    {% endif %}
+    <a href="{{ url_for('menu.index') }}" class="btn btn-link ps-0 mt-3">&larr; Back to Menu</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Login - CampusBite{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h2 class="h4 mb-3 text-center">Sign In</h2>
+        <form method="post" action="{{ url_for('auth.login') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label for="email" class="form-label">College Email</label>
+            <input type="email" class="form-control" id="email" name="email" required autocomplete="email">
+          </div>
+          <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <input type="password" class="form-control" id="password" name="password" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Login</button>
+        </form>
+        <div class="d-flex justify-content-between mt-3 small">
+          <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
+          <a href="{{ url_for('auth.register') }}">Create student account</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

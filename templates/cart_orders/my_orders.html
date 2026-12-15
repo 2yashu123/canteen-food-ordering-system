@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}My Orders - CampusBite{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">My Orders</h1>
+{% if orders %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Token</th>
+          <th>Pickup Slot</th>
+          <th>Status</th>
+          <th>Total</th>
+          <th>Placed At</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+          <tr>
+            <td><strong>{{ o.token_number }}</strong></td>
+            <td>{{ o.slot.label }}</td>
+            <td><span class="badge status-badge-{{ o.status }}">{{ o.status }}</span></td>
+            <td>Rs. {{ "%.2f"|format(o.total_amount) }}</td>
+            <td>{{ o.created_at.strftime("%d %b %Y, %H:%M") }}</td>
+            <td class="d-flex gap-1">
+              <a href="{{ url_for('cart_orders.order_detail', order_id=o.id) }}" class="btn btn-outline-primary btn-sm">Track</a>
+              <a href="{{ url_for('billing.invoice', order_id=o.id) }}" class="btn btn-outline-secondary btn-sm">Bill</a>
+              <form method="post" action="{{ url_for('cart_orders.reorder', order_id=o.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-warning btn-sm">Reorder</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="alert alert-info">No orders placed yet. <a href="{{ url_for('menu.index') }}">Order something delicious!</a></div>
+{% endif %}
+{% endblock %}

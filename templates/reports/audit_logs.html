@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs - CampusBite{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Admin &amp; Staff Audit Logs</h1>
+  <input type="text" id="auditSearch" class="form-control form-control-sm" style="width: 240px;" placeholder="Search logs...">
+</div>
+<div class="table-responsive">
+  <table class="table table-sm table-striped" id="auditTable">
+    <thead>
+      <tr>
+        <th data-sort>Timestamp <i class="bi bi-arrow-down-up small"></i></th>
+        <th data-sort>Actor <i class="bi bi-arrow-down-up small"></i></th>
+        <th data-sort>Action <i class="bi bi-arrow-down-up small"></i></th>
+        <th data-sort>Target <i class="bi bi-arrow-down-up small"></i></th>
+        <th>Details</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+        <tr>
+          <td class="small">{{ log.created_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+          <td>{{ log.actor.name }}</td>
+          <td><code>{{ log.action }}</code></td>
+          <td>{{ log.target_type }} #{{ log.target_id or '-' }}</td>
+          <td class="small">{{ log.details }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-center text-muted">No audit logs recorded yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav><ul class="pagination pagination-sm justify-content-end" id="auditPagination"></ul></nav>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.initInteractiveTable("auditTable", "auditSearch", "auditPagination", 10);
+</script>
+{% endblock %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Staff Kitchen Kanban - CampusBite{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-kanban text-warning me-2"></i>Staff Kitchen Kanban</h1>
+    <small class="text-muted"><span class="spinner-grow spinner-grow-sm text-success me-1"></span> Live queue &middot; auto-refreshing every 5s</small>
+  </div>
+  <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
+    <i class="bi bi-egg-fried me-1"></i>{{ menu_items|length }} Menu Items Monitored
+  </span>
+</div>
+
+<div class="row g-3">
+  <!-- Kanban Columns -->
+  <div class="col-lg-9">
+    <div class="row g-3" id="kanbanBoard">
+      {% for col_status, col_color, col_icon in [('Placed', 'primary', 'bi-inbox-fill'), ('Preparing', 'warning', 'bi-fire'), ('Ready', 'success', 'bi-check-circle-fill'), ('Collected', 'secondary', 'bi-bag-check-fill')] %}
+        <div class="col-md-6 col-xl-3">
+          <div class="kanban-col h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+              <span class="fw-bold text-{{ col_color }}"><i class="bi {{ col_icon }} me-1"></i>{{ col_status }}</span>
+              <span class="badge rounded-pill bg-{{ col_color }}" id="count-{{ col_status }}">0</span>
+            </div>
+            <div class="d-flex flex-column gap-2" id="col-{{ col_status }}"></div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Sold-Out Switch Panel -->
+  <div class="col-lg-3">
+    <div class="card shadow-sm cb-surface-card">
+      <div class="card-header bg-transparent fw-bold py-3">
+        <i class="bi bi-toggles text-primary me-1"></i> Quick Sold-Out Toggle
+      </div>
+      <ul class="list-group list-group-flush" style="max-height: 540px; overflow-y: auto;">
+        {% for item in menu_items %}
+          <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <img src="{{ url_for('static', filename='img/' + item.image_filename) }}"
+                   alt="{{ item.name }}"
+                   class="thumb-img"
+                   onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+              <span class="thumb-fallback d-none">{{ item.emoji }}</span>
+              <div class="min-w-0">
+                <div class="small fw-semibold text-truncate">{{ item.name }}</div>
+                <small class="text-muted">{{ item.stock_qty }} left</small>
+              </div>
+            </div>
+            <div class="form-check form-switch mb-0 flex-shrink-0">
+              <input class="form-check-input" type="checkbox" role="switch"
+                     id="soldOutSwitch{{ item.id }}"
+                     {% if not item.is_sold_out %}checked{% endif %}
+                     onchange="toggleSoldOutAjax({{ item.id }}, this)"
+                     aria-label="In stock toggle for {{ item.name }}">
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const nextStatusMap = { Placed: "Preparing", Preparing: "Ready", Ready: "Collected" };
+  let knownOrderIds = new Set();
+  let firstLoad = true;
+
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+    } catch (_) {}
+  }
+
+  function renderKanban(orders) {
+    const buckets = { Placed: [], Preparing: [], Ready: [], Collected: [] };
+    let newOrderFound = false;
+
+    orders.forEach((o) => {
+      if (buckets[o.status]) buckets[o.status].push(o);
+      if (!firstLoad && !knownOrderIds.has(o.id) && o.status === "Placed") {
+        newOrderFound = true;
+      }
+    });
+
+    if (newOrderFound) {
+      playBeep();
+      window.showToast("New order arrived in Placed queue!", "warning");
+    }
+
+    Object.keys(buckets).forEach((status) => {
+      const list = buckets[status];
+      document.getElementById(`count-${status}`).textContent = list.length;
+      const col = document.getElementById(`col-${status}`);
+      if (!list.length) {
+        col.innerHTML = `<div class="text-center text-muted small py-3">No orders</div>`;
+        return;
+      }
+      col.innerHTML = list.map((o) => {
+        const isNew = !firstLoad && !knownOrderIds.has(o.id);
+        const nextS = nextStatusMap[o.status];
+        const itemsHtml = o.items.map((i) => `<li>${i.qty}x ${escapeHtml(i.name)}</li>`).join("");
+        const btnHtml = nextS
+          ? `<button type="button" class="btn btn-sm btn-success rounded-pill w-100 mt-2" onclick="moveOrderAjax(${o.id}, '${nextS}', this)">Move to ${nextS}</button>`
+          : "";
+        return `
+          <div class="card shadow-sm kanban-card ${isNew ? 'kanban-new-flash' : ''}">
+            <div class="card-body p-2">
+              <div class="d-flex justify-content-between align-items-center">
+                <strong class="small">${escapeHtml(o.token_number)}</strong>
+                <span class="badge bg-light text-dark border rounded-pill small">Rs. ${o.total_amount.toFixed(0)}</span>
+              </div>
+              <div class="small text-muted mb-1">${escapeHtml(o.student)} &middot; ${escapeHtml(o.slot)}</div>
+              <ul class="list-unstyled small mb-1">${itemsHtml}</ul>
+              ${btnHtml}
+            </div>
+          </div>`;
+      }).join("");
+    });
+
+    knownOrderIds = new Set(orders.map((o) => o.id));
+    firstLoad = false;
+  }
+
+  async function loadKanban() {
+    try {
+      const data = await window.apiFetch("/api/staff/orders");
+      renderKanban(data.orders);
+    } catch (_) {}
+  }
+
+  window.moveOrderAjax = async function (orderId, newStatus, btn) {
+    window.setBtnLoading(btn, true);
+    try {
+      const data = await window.apiFetch(`/api/staff/orders/${orderId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      window.showToast(`Order ${data.token_number} moved to ${data.status}`, "success");
+      await loadKanban();
+    } catch (err) {
+      window.showToast(err.message, "danger");
+    }
+  };
+
+  window.toggleSoldOutAjax = async function (itemId, checkbox) {
+    try {
+      const data = await window.apiFetch(`/api/staff/menu/${itemId}/toggle-sold-out`, { method: "POST" });
+      window.showToast(`${data.name} is now ${data.is_sold_out ? 'Sold Out' : 'In Stock'}`, "info");
+    } catch (err) {
+      checkbox.checked = !checkbox.checked;
+      window.showToast(err.message, "danger");
+    }
+  };
+
+  loadKanban();
+  setInterval(loadKanban, 5000);
+})();
+</script>
+{% endblock %}
